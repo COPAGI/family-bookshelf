@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>우리 가족 책장</title>
+<meta name="theme-color" content="#8a5a3b">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --bg:#f7f0e4; --card:#fffaf1; --ink:#3d2c1e; --muted:#8a7460;
+    --wood:#8a5a3b; --wood-dark:#6e452a; --accent:#c96f3f; --accent2:#7d9b76;
+    --line:#e8d9c3; --gold:#e9a13b; --radius:16px;
+    --shadow:0 2px 10px rgba(90,60,30,.10);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  body{margin:0; font-family:-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+    background:linear-gradient(180deg,#f3e7d3,var(--bg) 220px); color:var(--ink);
+    padding-bottom:96px;}
+  header{padding:20px 16px 8px; max-width:720px; margin:0 auto}
+  h1{margin:0; font-size:26px; letter-spacing:-.5px}
+  h1 .sub{display:block; font-size:13px; font-weight:400; color:var(--muted); margin-top:4px}
+  main{max-width:720px; margin:0 auto; padding:8px 16px}
+  .mode-badge{display:inline-block; font-size:11px; padding:3px 9px; border-radius:99px;
+    background:#efe0c8; color:var(--wood-dark); margin-top:8px}
+  .mode-badge.cloud{background:#dcebd6; color:#3f6038}
+
+  /* 가족 탭 */
+  .tabs{display:flex; gap:8px; margin:14px 0 4px; overflow-x:auto; padding-bottom:4px}
+  .tab{flex:1 0 auto; border:2px solid var(--line); background:var(--card); color:var(--ink);
+    border-radius:99px; padding:10px 14px; font-size:15px; font-weight:700; cursor:pointer}
+  .tab small{display:block; font-size:11px; font-weight:400; color:var(--muted)}
+  .tab.active{background:var(--wood); border-color:var(--wood); color:#fff}
+  .tab.active small{color:#f0ddc4}
+
+  .card{background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
+    box-shadow:var(--shadow); padding:16px; margin:14px 0}
+  .card h2{margin:0 0 12px; font-size:17px}
+  .card h2 .hint{font-size:12px; font-weight:400; color:var(--muted)}
+
+  /* 목표 진행률 */
+  .goal-row{display:flex; align-items:center; gap:12px}
+  .goal-num{font-size:28px; font-weight:800; color:var(--wood-dark); white-space:nowrap}
+  .goal-num small{font-size:14px; color:var(--muted); font-weight:400}
+  .bar{flex:1; height:14px; background:#efe0c8; border-radius:99px; overflow:hidden}
+  .bar>i{display:block; height:100%; background:linear-gradient(90deg,var(--accent2),#a5c29c);
+    border-radius:99px; transition:width .4s}
+  .goal-edit{margin-top:10px; font-size:13px; color:var(--muted)}
+  .goal-edit input{width:56px; padding:6px; border:1px solid var(--line); border-radius:8px; font-size:14px}
+  .btn{border:0; border-radius:10px; padding:9px 14px; font-size:14px; font-weight:700; cursor:pointer}
+  .btn-wood{background:var(--wood); color:#fff}
+  .btn-soft{background:#efe0c8; color:var(--wood-dark)}
+  .btn-danger{background:#f6ddd3; color:#9c3d1e}
+  .btn-ghost{background:none; color:var(--muted); font-weight:400; padding:6px}
+
+  /* 검색/필터 */
+  .tools{display:flex; flex-wrap:wrap; gap:8px}
+  .tools input[type=search]{flex:1 1 160px; padding:11px 12px; border:1px solid var(--line);
+    border-radius:10px; font-size:15px; background:#fff}
+  .tools select{padding:11px 8px; border:1px solid var(--line); border-radius:10px;
+    font-size:14px; background:#fff}
+
+  /* 책 목록 */
+  .book{display:flex; gap:12px; padding:14px 2px; border-bottom:1px dashed var(--line)}
+  .book:last-child{border-bottom:0}
+  .spine{width:14px; border-radius:4px; flex:none; min-height:64px}
+  .book-main{flex:1; min-width:0}
+  .book-title{font-weight:800; font-size:16px; word-break:break-all}
+  .book-meta{font-size:13px; color:var(--muted); margin-top:2px}
+  .stars{color:var(--gold); font-size:15px; letter-spacing:2px}
+  .stars .off{color:#e2d3ba}
+  .chip{display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:99px}
+  .chip.done{background:#dcebd6; color:#3f6038}
+  .chip.reading{background:#fbe3cf; color:#9c5a1e}
+  .chip.who{background:#efe0c8; color:var(--wood-dark)}
+  .book-actions{display:flex; gap:4px; flex:none; align-items:flex-start}
+  .icon-btn{border:0; background:#f3e7d3; border-radius:8px; padding:7px 9px; cursor:pointer; font-size:13px}
+  .memo{font-size:13px; color:#6b5540; margin-top:6px; white-space:pre-wrap}
+  .empty{text-align:center; color:var(--muted); padding:28px 0; font-size:14px; line-height:1.7}
+
+  /* 랭킹 */
+  .rank{display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px dashed var(--line)}
+  .rank:last-child{border-bottom:0}
+  .rank .no{font-size:18px; width:30px; text-align:center}
+  .rank .who{font-weight:800; width:64px}
+  .rank .bar{height:10px}
+  .rank .cnt{font-size:13px; color:var(--muted); white-space:nowrap}
+
+  /* 월별 통계 */
+  .months{display:flex; align-items:flex-end; gap:8px; height:130px; padding-top:8px}
+  .month{flex:1; display:flex; flex-direction:column; align-items:center; gap:5px; height:100%; justify-content:flex-end}
+  .month .col{width:100%; max-width:44px; background:linear-gradient(180deg,var(--accent),#df9a6b);
+    border-radius:8px 8px 3px 3px; min-height:3px}
+  .month .v{font-size:12px; font-weight:800; color:var(--wood-dark)}
+  .month .m{font-size:11px; color:var(--muted)}
+
+  /* 잔디 */
+  .grass-wrap{overflow-x:auto; padding-bottom:4px}
+  .grass{display:grid; grid-template-rows:repeat(7,13px); grid-auto-flow:column; gap:3px; width:max-content}
+  .grass i{width:13px; height:13px; border-radius:3px; background:#eee1cb}
+  .grass i.l1{background:#c4dcb8}.grass i.l2{background:#93bd82}
+  .grass i.l3{background:#5f9450}.grass i.l4{background:#3c6b31}
+  .grass-legend{font-size:11px; color:var(--muted); margin-top:8px; display:flex; gap:4px; align-items:center}
+  .grass-legend i{width:11px;height:11px;border-radius:3px;display:inline-block}
+
+  /* 달력 */
+  .cal-head{display:flex; align-items:center; justify-content:space-between; margin-bottom:10px}
+  .cal-head b{font-size:16px}
+  .cal{display:grid; grid-template-columns:repeat(7,1fr); gap:4px; text-align:center}
+  .cal .dow{font-size:11px; color:var(--muted); padding:4px 0}
+  .cal .day{aspect-ratio:1; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    border-radius:10px; font-size:13px; background:#fdf6e9}
+  .cal .day.today{outline:2px solid var(--accent); font-weight:800}
+  .cal .day .dot{font-size:10px; color:var(--accent2); line-height:1}
+  .cal .day.has{background:#e4efdd; font-weight:700}
+
+  /* 위시리스트 */
+  .wish{display:flex; gap:10px; align-items:center; padding:11px 0; border-bottom:1px dashed var(--line)}
+  .wish:last-child{border-bottom:0}
+  .wish-main{flex:1; min-width:0}
+
+  /* 추가 버튼 */
+  .fab{position:fixed; right:18px; bottom:calc(18px + env(safe-area-inset-bottom)); z-index:30;
+    background:var(--accent); color:#fff; border:0; border-radius:99px; padding:16px 22px;
+    font-size:16px; font-weight:800; box-shadow:0 6px 18px rgba(160,90,40,.4); cursor:pointer}
+
+  /* 모달 */
+  .overlay{position:fixed; inset:0; background:rgba(50,35,20,.5); z-index:50;
+    display:none; align-items:flex-end; justify-content:center}
+  .overlay.open{display:flex}
+  .sheet{background:var(--card); width:100%; max-width:720px; max-height:92vh; overflow-y:auto;
+    border-radius:22px 22px 0 0; padding:20px 18px calc(20px + env(safe-area-inset-bottom))}
+  .sheet h2{margin:0 0 14px; font-size:19px}
+  .field{margin-bottom:13px}
+  .field label{display:block; font-size:13px; font-weight:700; color:var(--wood-dark); margin-bottom:5px}
+  .field input,.field select,.field textarea{width:100%; padding:12px; border:1px solid var(--line);
+    border-radius:10px; font-size:15px; background:#fff; font-family:inherit}
+  .row2{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+  .star-pick{font-size:30px; letter-spacing:4px; cursor:pointer; user-select:none}
+  .star-pick span{color:#e2d3ba}
+  .star-pick span.on{color:var(--gold)}
+  .sheet-actions{display:flex; gap:10px; margin-top:16px}
+  .sheet-actions .btn{flex:1; padding:14px; font-size:15px}
+  .toast{position:fixed; left:50%; bottom:92px; transform:translateX(-50%) translateY(20px);
+    background:#3d2c1e; color:#fff; padding:11px 18px; border-radius:99px; font-size:14px;
+    opacity:0; pointer-events:none; transition:.25s; z-index:60; white-space:nowrap}
+  .toast.show{opacity:1; transform:translateX(-50%)}
+  footer{max-width:720px; margin:0 auto; padding:4px 16px 20px; font-size:12px; color:var(--muted); line-height:1.7}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📚 우리 가족 책장
+    <span class="sub">아빠 · 엄마 · 주하 · 주호, 함께 읽고 함께 기록해요</span>
+  </h1>
+  <span class="mode-badge" id="modeBadge">불러오는 중…</span>
+</header>
+
+<main>
+  <nav class="tabs" id="memberTabs"></nav>
+
+  <section class="card" id="goalCard">
+    <h2>🎯 이번 달 목표 <span class="hint" id="goalWho"></span></h2>
+    <div class="goal-row">
+      <div class="goal-num"><span id="goalDone">0</span><small> / <span id="goalTarget">0</span>권</small></div>
+      <div class="bar"><i id="goalBar" style="width:0%"></i></div>
+      <b id="goalPct">0%</b>
+    </div>
+    <div class="goal-edit" id="goalEdit"></div>
+  </section>
+
+  <section class="card">
+    <h2>📖 책 목록</h2>
+    <div class="tools">
+      <input type="search" id="search" placeholder="제목·저자 검색">
+      <select id="filterStatus">
+        <option value="">상태 전체</option>
+        <option value="reading">읽는 중</option>
+        <option value="finished">완독</option>
+      </select>
+      <select id="sortBy">
+        <option value="recent">최근 기록순</option>
+        <option value="finish">완독일순</option>
+        <option value="rating">별점순</option>
+        <option value="title">제목순</option>
+      </select>
+    </div>
+    <div id="bookList"></div>
+  </section>
+
+  <section class="card">
+    <h2>🏆 가족 독서 랭킹 <span class="hint">이번 달 완독 기준</span></h2>
+    <div id="ranking"></div>
+  </section>
+
+  <section class="card">
+    <h2>📊 월별 통계 <span class="hint">최근 6개월 완독</span></h2>
+    <div class="months" id="monthly"></div>
+  </section>
+
+  <section class="card">
+    <h2>🌱 독서 잔디 <span class="hint">최근 12주, 완독한 날</span></h2>
+    <div class="grass-wrap"><div class="grass" id="grass"></div></div>
+    <div class="grass-legend">적음
+      <i style="background:#eee1cb"></i><i style="background:#c4dcb8"></i>
+      <i style="background:#93bd82"></i><i style="background:#5f9450"></i>
+      <i style="background:#3c6b31"></i> 많음
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>🗓️ 독서 달력</h2>
+    <div class="cal-head">
+      <button class="icon-btn" id="calPrev">◀</button>
+      <b id="calTitle"></b>
+      <button class="icon-btn" id="calNext">▶</button>
+    </div>
+    <div class="cal" id="calendar"></div>
+    <div id="calDetail" style="margin-top:10px;font-size:13px;color:var(--muted)"></div>
+  </section>
+
+  <section class="card">
+    <h2>💭 위시리스트 <span class="hint">읽고 싶은 책</span></h2>
+    <div id="wishList"></div>
+    <button class="btn btn-soft" id="addWishBtn" style="margin-top:12px">＋ 읽고 싶은 책 추가</button>
+  </section>
+</main>
+
+<footer>
+  가족 코드: <b id="familyCodeLabel"></b>
+  <button class="btn-ghost" id="changeCodeBtn">바꾸기</button><br>
+  <span id="footerNote"></span>
+</footer>
+
+<button class="fab" id="addBookBtn">＋ 책 기록</button>
+<div class="toast" id="toast"></div>
+
+<!-- 책 추가/수정 -->
+<div class="overlay" id="bookOverlay">
+  <div class="sheet">
+    <h2 id="bookSheetTitle">책 기록 추가</h2>
+    <div class="field"><label>누구의 책인가요?</label>
+      <select id="fMember"></select></div>
+    <div class="field"><label>책 제목 *</label>
+      <input id="fTitle" placeholder="예: 어린 왕자"></div>
+    <div class="field"><label>저자</label>
+      <input id="fAuthor" placeholder="예: 생텍쥐페리"></div>
+    <div class="row2">
+      <div class="field"><label>상태</label>
+        <select id="fStatus">
+          <option value="reading">읽는 중</option>
+          <option value="finished">완독</option>
+        </select></div>
+      <div class="field"><label>별점</label>
+        <div class="star-pick" id="fStars"></div></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>읽기 시작한 날</label>
+        <input type="date" id="fStart"></div>
+      <div class="field"><label>다 읽은 날</label>
+        <input type="date" id="fFinish"></div>
+    </div>
+    <div class="field"><label>한 줄 메모</label>
+      <textarea id="fMemo" rows="2" placeholder="재미있었던 장면, 느낀 점…"></textarea></div>
+    <div class="sheet-actions">
+      <button class="btn btn-soft" data-close>취소</button>
+      <button class="btn btn-wood" id="saveBookBtn">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- 위시 추가/수정 -->
+<div class="overlay" id="wishOverlay">
+  <div class="sheet">
+    <h2 id="wishSheetTitle">읽고 싶은 책 추가</h2>
+    <div class="field"><label>누가 읽고 싶나요?</label>
+      <select id="wMember"></select></div>
+    <div class="field"><label>책 제목 *</label>
+      <input id="wTitle" placeholder="예: 해리 포터와 마법사의 돌"></div>
+    <div class="field"><label>저자</label>
+      <input id="wAuthor"></div>
+    <div class="field"><label>메모</label>
+      <textarea id="wMemo" rows="2" placeholder="어디서 봤는지, 왜 읽고 싶은지…"></textarea></div>
+    <div class="sheet-actions">
+      <button class="btn btn-soft" data-close>취소</button>
+      <button class="btn btn-wood" id="saveWishBtn">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- 가족 코드 -->
+<div class="overlay" id="codeOverlay">
+  <div class="sheet">
+    <h2>🏠 가족 코드</h2>
+    <p style="font-size:14px;line-height:1.7;color:var(--muted)">
+      가족끼리만 아는 코드를 정해서, 네 사람 폰에 <b>똑같이</b> 입력하세요.
+      같은 코드를 쓴 폰끼리 같은 책장을 공유해요. (예: 우리집책장1234)</p>
+    <div class="field"><label>가족 코드</label>
+      <input id="codeInput" placeholder="가족 코드 입력"></div>
+    <div class="sheet-actions">
+      <button class="btn btn-wood" id="saveCodeBtn">이 코드로 시작하기</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   설정: Supabase 프로젝트를 만든 뒤 아래 두 값을 채워 넣으세요.
+   비워 두면 이 기기에만 저장되는 데모 모드로 동작합니다.
+   (만드는 법은 README.md 참고)
+   ============================================================ */
+const CONFIG = {
+  SUPABASE_URL: "",      // 예: "https://abcdefgh.supabase.co"
+  SUPABASE_ANON_KEY: ""  // 예: "eyJhbGciOi..."
+};
+
+const MEMBERS = [
+  { id:"dad",  name:"아빠", color:"#8a5a3b" },
+  { id:"mom",  name:"엄마", color:"#c96f3f" },
+  { id:"juha", name:"주하", color:"#7d9b76" },
+  { id:"juho", name:"주호", color:"#5b84ae" }
+];
+const memberName = id => (MEMBERS.find(m=>m.id===id)||{}).name || id;
+const memberColor = id => (MEMBERS.find(m=>m.id===id)||{}).color || "#b08968";
+
+const $ = s => document.querySelector(s);
+const todayStr = () => new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD (로컬)
+const ym = d => d.slice(0,7);
+const esc = s => String(s??"").replace(/[&<>"']/g,
+  c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function toast(msg){
+  const t=$("#toast"); t.textContent=msg; t.classList.add("show");
+  setTimeout(()=>t.classList.remove("show"),2200);
+}
+
+/* ---------- 저장소: Supabase(클라우드) 또는 localStorage(데모) ---------- */
+const cloud = !!(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY && window.supabase);
+const sb = cloud ? window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY) : null;
+
+let familyCode = localStorage.getItem("bookshelf_family_code") || "";
+let books = [], wishlist = [], goals = {};   // goals: {memberId: 월 목표 권수}
+let currentTab = "all";                      // all | dad | mom | juha | juho
+let editingBookId = null, editingWishId = null, pickedStars = 0;
+let calCursor = new Date(); calCursor.setDate(1);
+
+const LS = {
+  read(k, dflt){ try{ return JSON.parse(localStorage.getItem(k)) ?? dflt; }catch{ return dflt; } },
+  write(k,v){ localStorage.setItem(k, JSON.stringify(v)); }
+};
+
+function seedDemo(){
+  if (localStorage.getItem("bookshelf_seeded")) return;
+  const t = new Date(), d = n => { const x=new Date(t); x.setDate(x.getDate()-n);
+    return x.toLocaleDateString("sv-SE"); };
+  LS.write("bookshelf_books", [
+    {id:crypto.randomUUID(), member:"juha", title:"어린 왕자", author:"생텍쥐페리",
+     status:"finished", rating:5, start_date:d(9), finish_date:d(2), memo:"여우 이야기가 제일 좋았어요.", created_at:d(9)},
+    {id:crypto.randomUUID(), member:"juho", title:"그리스 로마 신화", author:"",
+     status:"reading", rating:4, start_date:d(4), finish_date:null, memo:"", created_at:d(4)},
+    {id:crypto.randomUUID(), member:"dad", title:"독서는 이제 생존이다", author:"김지영",
+     status:"reading", rating:0, start_date:d(1), finish_date:null, memo:"원고 마감까지!", created_at:d(1)}
+  ]);
+  LS.write("bookshelf_wishlist", [
+    {id:crypto.randomUUID(), member:"mom", title:"읽고 싶은 책을 여기에 적어보세요", author:"",
+     memo:"위시리스트 예시예요. 지우고 새로 적어도 돼요.", created_at:d(0)}
+  ]);
+  LS.write("bookshelf_goals", {dad:2, mom:2, juha:4, juho:4});
+  localStorage.setItem("bookshelf_seeded","1");
+}
+
+async function loadAll(){
+  if (cloud){
+    const [b,w,g] = await Promise.all([
+      sb.from("books").select("*").eq("family_code",familyCode).order("created_at",{ascending:false}),
+      sb.from("wishlist").select("*").eq("family_code",familyCode).order("created_at",{ascending:false}),
+      sb.from("goals").select("*").eq("family_code",familyCode)
+    ]);
+    if (b.error||w.error||g.error){
+      console.error(b.error||w.error||g.error);
+      toast("클라우드 연결에 문제가 있어요. README를 확인해 주세요.");
+    }
+    books = b.data||[]; wishlist = w.data||[];
+    goals = {}; (g.data||[]).forEach(r=>goals[r.member]=r.monthly_goal);
+  } else {
+    seedDemo();
+    books = LS.read("bookshelf_books",[]);
+    wishlist = LS.read("bookshelf_wishlist",[]);
+    goals = LS.read("bookshelf_goals",{});
+  }
+  render();
+}
+
+async function saveBook(rec){
+  if (cloud){
+    const payload = {...rec, family_code:familyCode};
+    const q = rec.id
+      ? sb.from("books").update(payload).eq("id",rec.id)
+      : sb.from("books").insert(payload);
+    const {error} = await q;
+    if (error){ toast("저장에 실패했어요."); console.error(error); return false; }
+  } else {
+    if (rec.id) books = books.map(b=>b.id===rec.id?{...b,...rec}:b);
+    else books.unshift({...rec, id:crypto.randomUUID(), created_at:todayStr()});
+    LS.write("bookshelf_books",books);
+  }
+  await loadAll(); return true;
+}
+async function deleteBook(id){
+  if (cloud){
+    const {error} = await sb.from("books").delete().eq("id",id);
+    if (error){ toast("삭제에 실패했어요."); return; }
+  } else { books = books.filter(b=>b.id!==id); LS.write("bookshelf_books",books); }
+  await loadAll();
+}
+async function saveWish(rec){
+  if (cloud){
+    const payload = {...rec, family_code:familyCode};
+    const q = rec.id
+      ? sb.from("wishlist").update(payload).eq("id",rec.id)
+      : sb.from("wishlist").insert(payload);
+    const {error} = await q;
+    if (error){ toast("저장에 실패했어요."); console.error(error); return false; }
+  } else {
+    if (rec.id) wishlist = wishlist.map(w=>w.id===rec.id?{...w,...rec}:w);
+    else wishlist.unshift({...rec, id:crypto.randomUUID(), created_at:todayStr()});
+    LS.write("bookshelf_wishlist",wishlist);
+  }
+  await loadAll(); return true;
+}
+async function deleteWish(id){
+  if (cloud){
+    const {error} = await sb.from("wishlist").delete().eq("id",id);
+    if (error){ toast("삭제에 실패했어요."); return; }
+  } else { wishlist = wishlist.filter(w=>w.id!==id); LS.write("bookshelf_wishlist",wishlist); }
+  await loadAll();
+}
+async function saveGoal(member, n){
+  goals[member]=n;
+  if (cloud){
+    const {error} = await sb.from("goals")
+      .upsert({family_code:familyCode, member, monthly_goal:n},
+              {onConflict:"family_code,member"});
+    if (error){ toast("목표 저장에 실패했어요."); console.error(error); }
+  } else LS.write("bookshelf_goals",goals);
+  renderGoal();
+}
+
+/* ---------- 계산 도우미 ---------- */
+const inTab = b => currentTab==="all" || b.member===currentTab;
+const finishedIn = (list, month) =>
+  list.filter(b=>b.status==="finished" && b.finish_date && ym(b.finish_date)===month);
+const starsHtml = n => `<span class="stars">${"★".repeat(n)}<span class="off">${"★".repeat(5-n)}</span></span>`;
+
+/* ---------- 화면 그리기 ---------- */
+function render(){
+  $("#modeBadge").textContent = cloud
+    ? "☁️ 클라우드 모드 — 가족과 공유 중"
+    : "📱 데모 모드 — 이 기기에만 저장돼요 (README 참고)";
+  $("#modeBadge").classList.toggle("cloud", cloud);
+  $("#familyCodeLabel").textContent = familyCode || "(아직 없음)";
+  $("#footerNote").textContent = cloud
+    ? "같은 가족 코드를 입력한 폰끼리 같은 기록을 봐요."
+    : "Supabase 설정을 마치면 가족 폰끼리 기록이 공유돼요.";
+  renderTabs(); renderGoal(); renderBooks(); renderRanking();
+  renderMonthly(); renderGrass(); renderCalendar(); renderWishlist();
+}
+
+function renderTabs(){
+  const thisMonth = ym(todayStr());
+  const tabs = [{id:"all",name:"전체"}, ...MEMBERS];
+  $("#memberTabs").innerHTML = tabs.map(m=>{
+    const cnt = m.id==="all"
+      ? finishedIn(books,thisMonth).length
+      : finishedIn(books.filter(b=>b.member===m.id),thisMonth).length;
+    return `<button class="tab ${currentTab===m.id?"active":""}" data-tab="${m.id}">
+      ${m.name}<small>이번 달 ${cnt}권</small></button>`;
+  }).join("");
+  document.querySelectorAll("[data-tab]").forEach(el=>
+    el.onclick=()=>{ currentTab=el.dataset.tab; render(); });
+}
+
+function renderGoal(){
+  const thisMonth = ym(todayStr());
+  let done, target, who;
+  if (currentTab==="all"){
+    done = finishedIn(books,thisMonth).length;
+    target = MEMBERS.reduce((s,m)=>s+(goals[m.id]||0),0);
+    who = "가족 전체";
+    $("#goalEdit").innerHTML = "목표는 각자 탭에서 정할 수 있어요.";
+  } else {
+    done = finishedIn(books.filter(b=>b.member===currentTab),thisMonth).length;
+    target = goals[currentTab]||0;
+    who = memberName(currentTab);
+    $("#goalEdit").innerHTML =
+      `${who}의 월 목표 <input type="number" id="goalInput" min="0" max="99" value="${target}"> 권
+       <button class="btn btn-soft" id="goalSaveBtn">정하기</button>`;
+    $("#goalSaveBtn").onclick = () =>
+      saveGoal(currentTab, Math.max(0, parseInt($("#goalInput").value)||0))
+        .then(()=>toast("목표를 저장했어요 🎯"));
+  }
+  $("#goalWho").textContent = "— " + who;
+  $("#goalDone").textContent = done;
+  $("#goalTarget").textContent = target;
+  const pct = target>0 ? Math.min(100, Math.round(done/target*100)) : 0;
+  $("#goalBar").style.width = pct+"%";
+  $("#goalPct").textContent = target>0 ? pct+"%" : "목표 없음";
+}
+
+function renderBooks(){
+  const q = $("#search").value.trim().toLowerCase();
+  const st = $("#filterStatus").value, sort = $("#sortBy").value;
+  let list = books.filter(inTab)
+    .filter(b=>!st || b.status===st)
+    .filter(b=>!q || (b.title+" "+(b.author||"")).toLowerCase().includes(q));
+  const by = {
+    recent:(a,b)=>String(b.created_at).localeCompare(String(a.created_at)),
+    finish:(a,b)=>String(b.finish_date||"").localeCompare(String(a.finish_date||"")),
+    rating:(a,b)=>(b.rating||0)-(a.rating||0),
+    title:(a,b)=>a.title.localeCompare(b.title,"ko")
+  };
+  list.sort(by[sort]);
+  $("#bookList").innerHTML = list.length ? list.map(b=>`
+    <div class="book">
+      <div class="spine" style="background:${memberColor(b.member)}"></div>
+      <div class="book-main">
+        <div class="book-title">${esc(b.title)}</div>
+        <div class="book-meta">
+          ${b.author?esc(b.author)+" · ":""}
+          <span class="chip who">${memberName(b.member)}</span>
+          <span class="chip ${b.status==="finished"?"done":"reading"}">
+            ${b.status==="finished"?"✅ 완독":"📖 읽는 중"}</span>
+        </div>
+        <div>${starsHtml(b.rating||0)}
+          <span class="book-meta">${b.finish_date?b.finish_date+" 완독":
+            b.start_date?b.start_date+" 시작":""}</span></div>
+        ${b.memo?`<div class="memo">${esc(b.memo)}</div>`:""}
+      </div>
+      <div class="book-actions">
+        <button class="icon-btn" data-edit="${b.id}">✏️</button>
+        <button class="icon-btn" data-del="${b.id}">🗑️</button>
+      </div>
+    </div>`).join("")
+    : `<div class="empty">아직 기록이 없어요.<br>아래 ＋ 책 기록 버튼으로 첫 책을 적어보세요 📚</div>`;
+  document.querySelectorAll("[data-edit]").forEach(el=>
+    el.onclick=()=>openBookSheet(books.find(b=>b.id===el.dataset.edit)));
+  document.querySelectorAll("[data-del]").forEach(el=>
+    el.onclick=async()=>{
+      const b=books.find(x=>x.id===el.dataset.del);
+      if (confirm(`「${b.title}」 기록을 지울까요?`)){ await deleteBook(b.id); toast("지웠어요."); }
+    });
+}
+
+function renderRanking(){
+  const thisMonth = ym(todayStr());
+  const rows = MEMBERS.map(m=>({
+    ...m,
+    month: finishedIn(books.filter(b=>b.member===m.id),thisMonth).length,
+    total: books.filter(b=>b.member===m.id && b.status==="finished").length
+  })).sort((a,b)=>b.month-a.month || b.total-a.total);
+  const max = Math.max(1,...rows.map(r=>r.month));
+  const medals = ["🥇","🥈","🥉","🌱"];
+  $("#ranking").innerHTML = rows.map((r,i)=>`
+    <div class="rank">
+      <div class="no">${medals[i]}</div>
+      <div class="who" style="color:${r.color}">${r.name}</div>
+      <div class="bar"><i style="width:${r.month/max*100}%;background:${r.color}"></i></div>
+      <div class="cnt">이번 달 ${r.month}권 · 전체 ${r.total}권</div>
+    </div>`).join("");
+}
+
+function renderMonthly(){
+  const now = new Date(), cols=[];
+  for (let i=5;i>=0;i--){
+    const d=new Date(now.getFullYear(), now.getMonth()-i, 1);
+    const key=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`;
+    cols.push({label:(d.getMonth()+1)+"월",
+      v:finishedIn(books.filter(inTab),key).length});
+  }
+  const max=Math.max(1,...cols.map(c=>c.v));
+  $("#monthly").innerHTML = cols.map(c=>`
+    <div class="month"><div class="v">${c.v}</div>
+      <div class="col" style="height:${Math.max(3,c.v/max*78)}px"></div>
+      <div class="m">${c.label}</div></div>`).join("");
+}
+
+function renderGrass(){
+  const counts={};
+  books.filter(inTab).forEach(b=>{
+    if (b.status==="finished" && b.finish_date)
+      counts[b.finish_date]=(counts[b.finish_date]||0)+1;
+  });
+  // 최근 12주: 이번 주 일요일부터 거꾸로 84칸, 열=주 / 행=요일
+  const end=new Date(); end.setDate(end.getDate()+(6-end.getDay())); // 이번 주 토요일
+  let html="";
+  for (let i=83;i>=0;i--){
+    const d=new Date(end); d.setDate(d.getDate()-i);
+    const key=d.toLocaleDateString("sv-SE"), c=counts[key]||0;
+    const lv = c===0?"":c===1?"l1":c===2?"l2":c===3?"l3":"l4";
+    html+=`<i class="${lv}" title="${key} · ${c}권 완독"></i>`;
+  }
+  $("#grass").innerHTML=html;
+}
+
+function renderCalendar(){
+  const y=calCursor.getFullYear(), m=calCursor.getMonth();
+  $("#calTitle").textContent=`${y}년 ${m+1}월`;
+  const counts={};
+  books.filter(inTab).forEach(b=>{
+    if (b.status==="finished" && b.finish_date)
+      counts[b.finish_date]=(counts[b.finish_date]||0)+1;
+  });
+  const first=new Date(y,m,1).getDay(), days=new Date(y,m+1,0).getDate();
+  let html=["일","월","화","수","목","금","토"]
+    .map(d=>`<div class="dow">${d}</div>`).join("");
+  for (let i=0;i<first;i++) html+=`<div></div>`;
+  for (let d=1;d<=days;d++){
+    const key=`${y}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+    const c=counts[key]||0;
+    html+=`<div class="day ${c?"has":""} ${key===todayStr()?"today":""}" data-day="${key}">
+      ${d}${c?`<span class="dot">●${c>1?c:""}</span>`:""}</div>`;
+  }
+  $("#calendar").innerHTML=html;
+  document.querySelectorAll("[data-day]").forEach(el=>el.onclick=()=>{
+    const day=el.dataset.day;
+    const list=books.filter(inTab)
+      .filter(b=>b.status==="finished"&&b.finish_date===day);
+    $("#calDetail").textContent = list.length
+      ? `${day} 완독: `+list.map(b=>`${memberName(b.member)} 「${b.title}」`).join(", ")
+      : `${day}에는 완독 기록이 없어요.`;
+  });
+}
+
+function renderWishlist(){
+  const list=wishlist.filter(inTab);
+  $("#wishList").innerHTML = list.length ? list.map(w=>`
+    <div class="wish">
+      <div class="spine" style="background:${memberColor(w.member)};min-height:44px"></div>
+      <div class="wish-main">
+        <div class="book-title" style="font-size:15px">${esc(w.title)}</div>
+        <div class="book-meta">${w.author?esc(w.author)+" · ":""}
+          <span class="chip who">${memberName(w.member)}</span></div>
+        ${w.memo?`<div class="memo">${esc(w.memo)}</div>`:""}
+      </div>
+      <div class="book-actions">
+        <button class="icon-btn" data-wish-start="${w.id}" title="읽기 시작">📖</button>
+        <button class="icon-btn" data-wish-edit="${w.id}">✏️</button>
+        <button class="icon-btn" data-wish-del="${w.id}">🗑️</button>
+      </div>
+    </div>`).join("")
+    : `<div class="empty">읽고 싶은 책이 있으면 적어두세요 💭</div>`;
+  document.querySelectorAll("[data-wish-edit]").forEach(el=>
+    el.onclick=()=>openWishSheet(wishlist.find(w=>w.id===el.dataset.wishEdit)));
+  document.querySelectorAll("[data-wish-del]").forEach(el=>
+    el.onclick=async()=>{
+      const w=wishlist.find(x=>x.id===el.dataset.wishDel);
+      if (confirm(`「${w.title}」을(를) 위시리스트에서 지울까요?`)){
+        await deleteWish(w.id); toast("지웠어요."); }
+    });
+  document.querySelectorAll("[data-wish-start]").forEach(el=>
+    el.onclick=async()=>{
+      const w=wishlist.find(x=>x.id===el.dataset.wishStart);
+      if (!confirm(`「${w.title}」 읽기 시작할까요? 책 목록으로 옮겨져요.`)) return;
+      await saveBook({member:w.member,title:w.title,author:w.author||"",
+        status:"reading",rating:0,start_date:todayStr(),finish_date:null,memo:w.memo||""});
+      await deleteWish(w.id);
+      toast("읽기 시작! 책 목록에 넣었어요 📖");
+    });
+}
+
+/* ---------- 입력 시트 ---------- */
+function fillMemberSelect(sel, val){
+  sel.innerHTML=MEMBERS.map(m=>`<option value="${m.id}">${m.name}</option>`).join("");
+  sel.value = val || (currentTab!=="all"?currentTab:"dad");
+}
+function drawStarPick(){
+  $("#fStars").innerHTML=[1,2,3,4,5].map(n=>
+    `<span data-star="${n}" class="${n<=pickedStars?"on":""}">★</span>`).join("");
+  document.querySelectorAll("[data-star]").forEach(el=>
+    el.onclick=()=>{ const n=+el.dataset.star;
+      pickedStars = pickedStars===n?0:n; drawStarPick(); });
+}
+function openBookSheet(book){
+  editingBookId = book?.id || null;
+  $("#bookSheetTitle").textContent = book ? "책 기록 수정" : "책 기록 추가";
+  fillMemberSelect($("#fMember"), book?.member);
+  $("#fTitle").value=book?.title||"";
+  $("#fAuthor").value=book?.author||"";
+  $("#fStatus").value=book?.status||"reading";
+  $("#fStart").value=book?.start_date||(book?"":todayStr());
+  $("#fFinish").value=book?.finish_date||"";
+  $("#fMemo").value=book?.memo||"";
+  pickedStars=book?.rating||0; drawStarPick();
+  $("#bookOverlay").classList.add("open");
+}
+function openWishSheet(wish){
+  editingWishId = wish?.id || null;
+  $("#wishSheetTitle").textContent = wish ? "읽고 싶은 책 수정" : "읽고 싶은 책 추가";
+  fillMemberSelect($("#wMember"), wish?.member);
+  $("#wTitle").value=wish?.title||"";
+  $("#wAuthor").value=wish?.author||"";
+  $("#wMemo").value=wish?.memo||"";
+  $("#wishOverlay").classList.add("open");
+}
+const closeSheets=()=>document.querySelectorAll(".overlay")
+  .forEach(o=>o.classList.remove("open"));
+document.querySelectorAll("[data-close]").forEach(el=>el.onclick=closeSheets);
+document.querySelectorAll(".overlay").forEach(o=>
+  o.addEventListener("click",e=>{ if(e.target===o && o.id!=="codeOverlay") closeSheets(); }));
+
+$("#addBookBtn").onclick=()=>openBookSheet(null);
+$("#addWishBtn").onclick=()=>openWishSheet(null);
+$("#fStatus").onchange=e=>{
+  if (e.target.value==="finished" && !$("#fFinish").value)
+    $("#fFinish").value=todayStr();
+};
+$("#saveBookBtn").onclick=async()=>{
+  const title=$("#fTitle").value.trim();
+  if (!title){ toast("책 제목을 적어주세요."); $("#fTitle").focus(); return; }
+  const status=$("#fStatus").value;
+  const ok=await saveBook({
+    ...(editingBookId?{id:editingBookId}:{}),
+    member:$("#fMember").value, title,
+    author:$("#fAuthor").value.trim(), status, rating:pickedStars,
+    start_date:$("#fStart").value||null,
+    finish_date:status==="finished"?($("#fFinish").value||todayStr()):null,
+    memo:$("#fMemo").value.trim()
+  });
+  if (ok){ closeSheets(); toast(status==="finished"?"완독 축하해요! 🎉":"기록했어요 📖"); }
+};
+$("#saveWishBtn").onclick=async()=>{
+  const title=$("#wTitle").value.trim();
+  if (!title){ toast("책 제목을 적어주세요."); $("#wTitle").focus(); return; }
+  const ok=await saveWish({
+    ...(editingWishId?{id:editingWishId}:{}),
+    member:$("#wMember").value, title,
+    author:$("#wAuthor").value.trim(), memo:$("#wMemo").value.trim()
+  });
+  if (ok){ closeSheets(); toast("위시리스트에 넣었어요 💭"); }
+};
+
+/* ---------- 검색·달력 이동·가족 코드 ---------- */
+["search","filterStatus","sortBy"].forEach(id=>
+  $("#"+id).addEventListener("input",renderBooks));
+$("#calPrev").onclick=()=>{ calCursor.setMonth(calCursor.getMonth()-1); renderCalendar(); };
+$("#calNext").onclick=()=>{ calCursor.setMonth(calCursor.getMonth()+1); renderCalendar(); };
+
+function askFamilyCode(){
+  $("#codeInput").value=familyCode;
+  $("#codeOverlay").classList.add("open");
+}
+$("#changeCodeBtn").onclick=askFamilyCode;
+$("#saveCodeBtn").onclick=async()=>{
+  const code=$("#codeInput").value.trim();
+  if (!code){ toast("가족 코드를 입력해 주세요."); return; }
+  familyCode=code;
+  localStorage.setItem("bookshelf_family_code",code);
+  closeSheets(); await loadAll();
+  toast("가족 코드를 저장했어요 🏠");
+};
+
+/* ---------- 시작 ---------- */
+(async()=>{
+  if (!familyCode) askFamilyCode();
+  await loadAll();
+})();
+</script>
+</body>
+</html>
