@@ -71,6 +71,14 @@
   .stars .off{color:#c9b79c}
   .rating-none{font-size:12px; color:var(--muted)}
   main.waiting > :not(#needCodeCard){display:none}
+
+  /* 독서후 2분 한마디 */
+  .talk-q{padding:10px 0;border-bottom:1px dashed var(--line)}
+  .talk-q:last-of-type{border-bottom:0}
+  .talk-who{font-size:12px;font-weight:800;color:var(--accent)}
+  .talk-text{font-size:16px;font-weight:700;margin-top:2px;line-height:1.5}
+  .talk-fixed{margin-top:10px;background:#f7ecd9;border-radius:12px;padding:12px;font-size:14px;line-height:1.7}
+  .talk-tip{margin-top:10px;font-size:13px;color:var(--muted);line-height:1.7}
   .chip{display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:99px}
   .chip.done{background:#dcebd6; color:#3f6038}
   .chip.reading{background:#fbe3cf; color:#9c5a1e}
@@ -179,6 +187,19 @@
       <b id="goalPct">0%</b>
     </div>
     <div class="goal-edit" id="goalEdit"></div>
+  </section>
+
+  <section class="card" id="talkCard">
+    <h2>💬 독서후 2분 한마디 <span class="hint" id="talkDate"></span></h2>
+    <div id="talkToday"></div>
+    <div class="talk-fixed">
+      <b>꾸준히 물어볼 질문</b><br>
+      “오늘 읽은 것 중 제일 기억에 남는 장면은 뭐야?”<br>
+      “너라면 어떻게 했을 것 같아?”
+    </div>
+    <p class="talk-tip">정답을 묻지 말고 아이마다 하나만 골라 물어보세요.
+    답이 짧으면 아빠가 먼저 “아빠는 오늘 이 장면이 제일 기억에 남아”라고 한 문장만 말하고,
+    더 캐묻지 말고 2분에서 끝내세요. 한 줄이라도 나오면 오늘은 성공이에요.</p>
   </section>
 
   <section class="card">
@@ -787,8 +808,54 @@ $("#saveCodeBtn").onclick=async()=>{
   toast("가족 코드를 저장했어요 🏠");
 };
 
+/* ---------- 독서후 2분 한마디 ---------- */
+const TALK_QUESTIONS = {
+  juha: [
+    "오늘 따라 읽은 문장 중 입에 제일 붙은 거 하나만 다시 읽어줄래?",
+    "주인공이랑 너랑 다른 점 하나만 말해줄래?",
+    "오늘 읽은 부분에서 제일 웃겼던 곳은 어디야?",
+    "주인공한테 한마디 해 준다면 뭐라고 할래?",
+    "다음에는 어떤 일이 생길 것 같아?",
+    "오늘 책에서 처음 본 단어 하나만 골라줄래?",
+    "이 책을 친구한테 추천한다면 뭐라고 소개할래?"
+  ],
+  juho: [
+    "이 말풍선, 주인공 목소리로 읽어줄래?",
+    "다음 칸에서는 무슨 일이 생길 것 같아?",
+    "오늘 본 그림 중 제일 마음에 든 건 뭐야?",
+    "주인공 표정을 얼굴로 따라 해 줄래?",
+    "제일 센 캐릭터는 누구라고 생각해?",
+    "이 책에서 제일 재미있는 소리는 뭐야?",
+    "주인공이랑 놀 수 있다면 뭘 하고 싶어?"
+  ],
+  family: [
+    "오늘 각자 읽은 책에서 장면 하나씩만 말해 볼까?",
+    "오늘 읽은 책 제목을 몸으로 표현해 볼까?",
+    "우리 가족이 이 책 속으로 들어간다면 누가 주인공일까?",
+    "오늘 책에서 제일 마음에 든 한 단어는 뭐야?",
+    "내일 읽고 싶은 책을 한 권씩 골라 볼까?",
+    "오늘 읽은 이야기 중 꿈에 나올 것 같은 장면은 뭐야?",
+    "책 속 인물 중 우리 집에 초대하고 싶은 사람은 누구야?"
+  ]
+};
+function renderTalk(){
+  const now = new Date();
+  const dayNo = Math.floor((now - new Date(now.getFullYear(),0,0)) / 86400000);
+  const pick = (arr, offset) => arr[(dayNo + offset) % arr.length];
+  $("#talkDate").textContent =
+    `${now.getMonth()+1}월 ${now.getDate()}일, 오늘의 질문`;
+  $("#talkToday").innerHTML = [
+    ["주하에게 하나", pick(TALK_QUESTIONS.juha, 0)],
+    ["주호에게 하나", pick(TALK_QUESTIONS.juho, 2)],
+    ["가족 공통",     pick(TALK_QUESTIONS.family, 4)]
+  ].map(([who,q]) =>
+    `<div class="talk-q"><div class="talk-who">${who}</div>
+     <div class="talk-text">“${q}”</div></div>`).join("");
+}
+
 /* ---------- 시작 ---------- */
 (async()=>{
+  renderTalk();
   if (!familyCode){
     // 코드 없이 조회하면 0권짜리 빈 책장이 뜨므로, 코드 입력 안내만 보여 준다.
     askFamilyCode(); render(); return;
