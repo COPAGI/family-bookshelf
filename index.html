@@ -68,7 +68,9 @@
   .book-title{font-weight:800; font-size:16px; word-break:break-all}
   .book-meta{font-size:13px; color:var(--muted); margin-top:2px}
   .stars{color:var(--gold); font-size:15px; letter-spacing:2px}
-  .stars .off{color:#e2d3ba}
+  .stars .off{color:#c9b79c}
+  .rating-none{font-size:12px; color:var(--muted)}
+  main.waiting > :not(#needCodeCard){display:none}
   .chip{display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:99px}
   .chip.done{background:#dcebd6; color:#3f6038}
   .chip.reading{background:#fbe3cf; color:#9c5a1e}
@@ -158,6 +160,15 @@
 </header>
 
 <main>
+  <section class="card" id="needCodeCard" hidden>
+    <h2>🔑 가족 코드를 입력하면 책장이 열려요</h2>
+    <p style="font-size:14px;line-height:1.75;color:var(--muted);margin:0 0 12px">
+      이 기기에는 아직 가족 코드가 없어서 책장이 비어 있어요.<br>
+      기록이 사라진 게 아니에요. 우리 가족이 쓰는 코드를 한 번만 입력하면
+      함께 기록한 책이 그대로 보여요.</p>
+    <button class="btn btn-wood" id="needCodeBtn">가족 코드 입력하기</button>
+  </section>
+
   <nav class="tabs" id="memberTabs"></nav>
 
   <section class="card" id="goalCard">
@@ -294,11 +305,12 @@
   <div class="sheet">
     <h2>🏠 가족 코드</h2>
     <p style="font-size:14px;line-height:1.7;color:var(--muted)">
-      가족끼리만 아는 코드를 정해서, 네 사람 폰에 <b>똑같이</b> 입력하세요.
+      새 기기·새 브라우저라면 우리 가족이 쓰는 코드를 <b>한 번만</b> 입력하면 돼요.
       같은 코드를 쓴 폰끼리 같은 책장을 공유해요. (예: 우리집책장1234)</p>
     <div class="field"><label>가족 코드</label>
       <input id="codeInput" placeholder="가족 코드 입력"></div>
     <div class="sheet-actions">
+      <button class="btn btn-soft" data-close>나중에</button>
       <button class="btn btn-wood" id="saveCodeBtn">이 코드로 시작하기</button>
     </div>
   </div>
@@ -450,18 +462,33 @@ async function saveGoal(member, n){
 const inTab = b => currentTab==="all" || b.member===currentTab;
 const finishedIn = (list, month) =>
   list.filter(b=>b.status==="finished" && b.finish_date && ym(b.finish_date)===month);
-const starsHtml = n => `<span class="stars">${"★".repeat(n)}<span class="off">${"★".repeat(5-n)}</span></span>`;
+const starCount = v => { const n = parseInt(v,10); return Number.isFinite(n) ? Math.max(0, Math.min(5, n)) : 0; };
+const starsHtml = v => {
+  const n = starCount(v);
+  if (!n) return `<span class="rating-none">별점 미평가</span>`;
+  return `<span class="stars">${"★".repeat(n)}<span class="off">${"☆".repeat(5-n)}</span></span>`;
+};
 
 /* ---------- 화면 그리기 ---------- */
 function render(){
-  $("#modeBadge").textContent = cloud
-    ? "☁️ 클라우드 모드 — 가족과 공유 중"
-    : "📱 데모 모드 — 이 기기에만 저장돼요 (README 참고)";
-  $("#modeBadge").classList.toggle("cloud", cloud);
+  // 가족 코드가 없으면 클라우드에서 아무것도 못 읽으므로, 빈 책장 대신 코드 입력 안내를 보여 준다.
+  const waiting = cloud && !familyCode;
+  $("#modeBadge").textContent = !cloud
+    ? "📱 데모 모드 — 이 기기에만 저장돼요 (README 참고)"
+    : waiting
+      ? "🔑 가족 코드를 입력하면 책장이 열려요"
+      : "☁️ 클라우드 모드 — 가족과 공유 중";
+  $("#modeBadge").classList.toggle("cloud", cloud && !waiting);
   $("#familyCodeLabel").textContent = familyCode || "(아직 없음)";
-  $("#footerNote").textContent = cloud
-    ? "같은 가족 코드를 입력한 폰끼리 같은 기록을 봐요."
-    : "Supabase 설정을 마치면 가족 폰끼리 기록이 공유돼요.";
+  $("#changeCodeBtn").textContent = familyCode ? "바꾸기" : "입력하기";
+  $("#footerNote").textContent = !cloud
+    ? "Supabase 설정을 마치면 가족 폰끼리 기록이 공유돼요."
+    : waiting
+      ? "가족 코드를 입력하면 가족이 함께 기록한 책장이 열려요."
+      : "같은 가족 코드를 입력한 폰끼리 같은 기록을 봐요.";
+  $("#needCodeCard").hidden = !waiting;
+  document.querySelector("main").classList.toggle("waiting", waiting);
+  $("#addBookBtn").hidden = waiting;
   renderTabs(); renderGoal(); renderBooks(); renderRanking();
   renderMonthly(); renderGrass(); renderCalendar(); renderWishlist();
 }
@@ -516,7 +543,7 @@ function renderBooks(){
   const by = {
     recent:(a,b)=>String(b.created_at).localeCompare(String(a.created_at)),
     finish:(a,b)=>String(b.finish_date||"").localeCompare(String(a.finish_date||"")),
-    rating:(a,b)=>(b.rating||0)-(a.rating||0),
+    rating:(a,b)=>starCount(b.rating)-starCount(a.rating),
     title:(a,b)=>a.title.localeCompare(b.title,"ko")
   };
   list.sort(by[sort]);
@@ -531,7 +558,7 @@ function renderBooks(){
           <span class="chip ${b.status==="finished"?"done":"reading"}">
             ${b.status==="finished"?"✅ 완독":"📖 읽는 중"}</span>
         </div>
-        <div>${starsHtml(b.rating||0)}
+        <div>${starsHtml(b.rating)}
           <span class="book-meta">${b.finish_date?b.finish_date+" 완독":
             b.start_date?b.start_date+" 시작":""}</span></div>
         ${b.memo?`<div class="memo">${esc(b.memo)}</div>`:""}
@@ -675,7 +702,7 @@ function fillMemberSelect(sel, val){
 }
 function drawStarPick(){
   $("#fStars").innerHTML=[1,2,3,4,5].map(n=>
-    `<span data-star="${n}" class="${n<=pickedStars?"on":""}">★</span>`).join("");
+    `<span data-star="${n}" class="${n<=pickedStars?"on":""}">${n<=pickedStars?"★":"☆"}</span>`).join("");
   document.querySelectorAll("[data-star]").forEach(el=>
     el.onclick=()=>{ const n=+el.dataset.star;
       pickedStars = pickedStars===n?0:n; drawStarPick(); });
@@ -690,7 +717,7 @@ function openBookSheet(book){
   $("#fStart").value=book?.start_date||(book?"":todayStr());
   $("#fFinish").value=book?.finish_date||"";
   $("#fMemo").value=book?.memo||"";
-  pickedStars=book?.rating||0; drawStarPick();
+  pickedStars=starCount(book?.rating); drawStarPick();
   $("#bookOverlay").classList.add("open");
 }
 function openWishSheet(wish){
@@ -750,6 +777,7 @@ function askFamilyCode(){
   $("#codeOverlay").classList.add("open");
 }
 $("#changeCodeBtn").onclick=askFamilyCode;
+$("#needCodeBtn").onclick=askFamilyCode;
 $("#saveCodeBtn").onclick=async()=>{
   const code=$("#codeInput").value.trim();
   if (!code){ toast("가족 코드를 입력해 주세요."); return; }
@@ -761,7 +789,10 @@ $("#saveCodeBtn").onclick=async()=>{
 
 /* ---------- 시작 ---------- */
 (async()=>{
-  if (!familyCode) askFamilyCode();
+  if (!familyCode){
+    // 코드 없이 조회하면 0권짜리 빈 책장이 뜨므로, 코드 입력 안내만 보여 준다.
+    askFamilyCode(); render(); return;
+  }
   await loadAll();
 })();
 </script>
